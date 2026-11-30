@@ -4,3 +4,4 @@ __pycache__/
 data/raw/*.pdf
 data/processed/*.jsonl
 qdrant_storage/
+data/qdrant_local/

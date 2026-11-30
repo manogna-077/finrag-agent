@@ -9,11 +9,10 @@ import json
 import re
 from functools import lru_cache
 
-from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny
 from rank_bm25 import BM25Okapi
 
-from src.config import COLLECTION, EMBED_MODEL, PROCESSED_DIR, QDRANT_URL, QUERY_PREFIX, RERANK_MODEL
+from src.config import COLLECTION, EMBED_MODEL, PROCESSED_DIR, QUERY_PREFIX, RERANK_MODEL, qdrant_client
 
 CHUNKS_FILE = PROCESSED_DIR / "chunks.jsonl"
 RRF_K = 60
@@ -53,7 +52,7 @@ def _reranker():
 
 @lru_cache(maxsize=1)
 def _qdrant():
-    return QdrantClient(url=QDRANT_URL)
+    return qdrant_client()
 
 
 def known_values() -> dict:

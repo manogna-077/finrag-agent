@@ -37,8 +37,9 @@ uv venv --python 3.12
 uv pip install -r requirements.txt
 .venv\Scripts\activate
 copy .env.example .env        # then paste your Gemini key into .env
-docker compose up -d          # Qdrant at http://localhost:6333/dashboard
 ```
+
+Qdrant runs in local mode by default (stored in `data/qdrant_local/`, no Docker). To use a Qdrant server instead, run `docker compose up -d` and set `QDRANT_URL=http://localhost:6333` in `.env`.
 
 ## Run
 

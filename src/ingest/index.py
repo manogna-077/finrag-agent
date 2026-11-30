@@ -6,12 +6,11 @@ Usage:
 import json
 import uuid
 
-from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 from sentence_transformers import SentenceTransformer
 from tqdm import tqdm
 
-from src.config import COLLECTION, EMBED_MODEL, PROCESSED_DIR, QDRANT_URL
+from src.config import COLLECTION, EMBED_MODEL, PROCESSED_DIR, qdrant_client
 
 CHUNK_WORDS = 350   # ~450-500 tokens
 OVERLAP_WORDS = 60
@@ -65,7 +64,7 @@ def main():
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
 
     model = SentenceTransformer(EMBED_MODEL)
-    client = QdrantClient(url=QDRANT_URL)
+    client = qdrant_client()
     dim = model.get_sentence_embedding_dimension()
     if client.collection_exists(COLLECTION):
         client.delete_collection(COLLECTION)
