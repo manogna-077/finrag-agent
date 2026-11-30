@@ -3,8 +3,12 @@
 PDFs must be named COMPANY_FY.pdf, e.g. Infosys_FY24.pdf, TCS_FY23.pdf.
 
 Usage:
-    python -m src.ingest.parse                  # fast, PyMuPDF (good for Day 1)
-    python -m src.ingest.parse --engine docling # slower, keeps tables (Week 5)
+    python -m src.ingest.parse                  # auto: first PDF reader that loads on this machine
+    python -m src.ingest.parse --engine pypdf   # force one reader
+    python -m src.ingest.parse --engine docling # slower, keeps tables
+
+"auto" tries PyMuPDF, then pypdfium2, then pypdf (pure Python). Some Windows machines
+(Smart App Control) block the compiled readers; pypdf has no compiled code, so it always loads.
 """
 import argparse
 import json
@@ -31,6 +35,43 @@ def parse_pymupdf(path):
                 yield {"page": i, "type": "text", "text": text}
 
 
+def parse_pypdfium2(path):
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        for i in range(len(pdf)):
+            text = pdf[i].get_textpage().get_text_range().strip()
+            if text:
+                yield {"page": i + 1, "type": "text", "text": text}
+    finally:
+        pdf.close()
+
+
+def parse_pypdf(path):
+    from pypdf import PdfReader
+
+    for i, page in enumerate(PdfReader(str(path)).pages, start=1):
+        try:
+            text = (page.extract_text() or "").strip()
+        except Exception:  # a single broken page shouldn't stop the whole report
+            text = ""
+        if text:
+            yield {"page": i, "type": "text", "text": text}
+
+
+def pick_engine():
+    """Return the first PDF reader whose library loads on this machine."""
+    checks = [("pymupdf", "pymupdf", parse_pymupdf), ("pypdfium2", "pypdfium2", parse_pypdfium2), ("pypdf", "pypdf", parse_pypdf)]
+    for name, module, fn in checks:
+        try:
+            __import__(module)
+            return name, fn
+        except (ImportError, OSError) as e:
+            print(f"  {name} unavailable ({str(e).splitlines()[0][:80]})")
+    raise SystemExit("No PDF reader could load. Run: uv pip install pypdf")
+
+
 def parse_docling(path):
     from docling.document_converter import DocumentConverter
     from docling_core.types.doc import TableItem, TextItem
@@ -51,9 +92,14 @@ def parse_docling(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--engine", choices=["pymupdf", "docling"], default="pymupdf")
+    ap.add_argument("--engine", choices=["auto", "pymupdf", "pypdfium2", "pypdf", "docling"], default="auto")
     args = ap.parse_args()
-    parser = parse_docling if args.engine == "docling" else parse_pymupdf
+    engines = {"pymupdf": parse_pymupdf, "pypdfium2": parse_pypdfium2, "pypdf": parse_pypdf, "docling": parse_docling}
+    if args.engine == "auto":
+        name, parser = pick_engine()
+    else:
+        name, parser = args.engine, engines[args.engine]
+    print(f"Using PDF reader: {name}")
 
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     pdfs = sorted(RAW_DIR.glob("*.pdf"))
