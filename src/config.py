@@ -24,8 +24,13 @@ COLLECTION = os.getenv("COLLECTION", "annual_reports")
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
 def qdrant_client():
-    """Qdrant server if QDRANT_URL is set, otherwise local on-disk mode."""
+    """One shared Qdrant connection: a server if QDRANT_URL is set, otherwise local on-disk mode
+    (local mode allows only one connection per folder, so it is opened once and reused)."""
     from qdrant_client import QdrantClient
 
     if QDRANT_URL:
