@@ -36,6 +36,8 @@ def chunk_record(rec: dict):
 
 def load_chunks():
     for path in sorted(PROCESSED_DIR.glob("*.jsonl")):
+        if path.name == "chunks.jsonl":
+            continue
         with path.open(encoding="utf-8") as f:
             for line in f:
                 rec = json.loads(line)
@@ -57,6 +59,10 @@ def main():
         print("No parsed data found. Run `python -m src.ingest.parse` first.")
         return
     print(f"{len(chunks)} chunks to embed with {EMBED_MODEL}")
+    # Save all chunks too: BM25 keyword search reads them from this file.
+    with (PROCESSED_DIR / "chunks.jsonl").open("w", encoding="utf-8") as f:
+        for c in chunks:
+            f.write(json.dumps(c, ensure_ascii=False) + "\n")
 
     model = SentenceTransformer(EMBED_MODEL)
     client = QdrantClient(url=QDRANT_URL)

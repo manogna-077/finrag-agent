@@ -1,50 +1,83 @@
 # FinRAG Agent
 
-An AI analyst that answers questions about Indian listed companies from their annual reports, with page-level citations.
+An agentic RAG system that answers questions about Indian listed companies from their annual reports, with page-level citations — and declines when the reports don't contain the answer.
 
-> Status: Week 1 — basic RAG pipeline (parse → chunk → embed → retrieve → answer with citations).
+**Stack:** Python · LangGraph · Qdrant · BM25 + dense hybrid search · cross-encoder reranker · Gemini · Streamlit
 
-## Day 1 setup
-
-```bash
-# 1. Python environment
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-# 2. API key
-cp .env.example .env               # Windows: copy .env.example .env
-# then open .env and paste your Gemini key (https://aistudio.google.com/apikey)
-
-# 3. Vector database
-docker compose up -d               # Qdrant dashboard: http://localhost:6333/dashboard
-```
-
-## Add data
-
-Download 3 annual reports (company Investor Relations page, or NSE/BSE) into `data/raw/`, named `COMPANY_FY.pdf`:
+## How it works
 
 ```
-data/raw/Infosys_FY24.pdf
-data/raw/TCS_FY24.pdf
-data/raw/HDFC-Bank_FY24.pdf     # use - for spaces
+Ingestion (once)
+  PDFs -> parse (PyMuPDF / Docling) -> page-aware chunks + metadata -> embeddings -> Qdrant  (+ BM25 index)
+
+Answering (every question) — LangGraph agent
+  plan (split into sub-queries, pick company/year filters)
+    -> retrieve (hybrid search + RRF fusion + cross-encoder rerank)
+    -> grade (is the evidence enough?)
+         weak   -> rewrite queries -> retrieve again (max 2 retries)
+         strong -> answer with [n] citations, or decline
 ```
 
-## Run the pipeline
+## Results
 
-```bash
-python -m src.ingest.parse          # PDFs -> page records (data/processed/*.jsonl)
-python -m src.ingest.index          # chunk + embed + load into Qdrant
-python -m src.ask "What was Infosys's total revenue in FY24?"
-python -m src.ask "What are the key risks?" --company "HDFC Bank" --year FY24
+Evaluated on N questions written from the reports (lookup, comparison, qualitative, table, unanswerable).
+
+| Pipeline | Accuracy (answerable) | Hit@k | Correct refusals | p95 latency |
+| --- | --- | --- | --- | --- |
+| Dense only (baseline) | _fill in_ | | | |
+| Hybrid + rerank | | | | |
+| Agent | | | | |
+
+_Fill this table from `eval/results/summary.csv`._
+
+## Setup (Windows, PowerShell)
+
+```powershell
+uv venv --python 3.12
+uv pip install -r requirements.txt
+.venv\Scripts\activate
+copy .env.example .env        # then paste your Gemini key into .env
+docker compose up -d          # Qdrant at http://localhost:6333/dashboard
 ```
+
+## Run
+
+1. Put annual reports in `data/raw/`, named `COMPANY_FY.pdf` (use `-` for spaces): `Infosys_FY24.pdf`, `HDFC-Bank_FY24.pdf`.
+2. Build the index:
+   ```
+   python -m src.ingest.parse
+   python -m src.ingest.index
+   ```
+3. Ask from the command line:
+   ```
+   python -m src.ask "Compare TCS and Infosys attrition in FY24"
+   python -m src.ask "What was Infosys's revenue in FY24?" --mode dense
+   ```
+4. Or open the web app:
+   ```
+   streamlit run src/ui/app.py
+   ```
+
+## Evaluate
+
+1. Copy `eval/questions.example.jsonl` to `eval/questions.jsonl` and write 30+ questions with answers and page numbers taken from the reports. Include a few unanswerable ones.
+2. Run each pipeline (use `--sleep 4` on a free API tier):
+   ```
+   python -m eval.run_eval --mode dense --sleep 4
+   python -m eval.run_eval --mode hybrid_rerank --sleep 4
+   python -m eval.run_eval --mode agent --sleep 4
+   ```
+3. Compare runs in `eval/results/summary.csv`; per-question details are in `eval/results/*.jsonl`.
 
 ## Project layout
 
 ```
-src/config.py          settings from .env
-src/ingest/parse.py    PDF -> page-level JSONL (PyMuPDF now, Docling later)
-src/ingest/index.py    chunking, embeddings, Qdrant upload
-src/ask.py             retrieval + Gemini answer with citations
-eval/                  evaluation set (Week 2)
+src/ingest/parse.py       PDF -> page records (PyMuPDF, or --engine docling for tables)
+src/ingest/index.py       chunking, embeddings, Qdrant + chunk store for BM25
+src/retrieval/search.py   dense, BM25, RRF fusion, cross-encoder rerank
+src/agent/graph.py        LangGraph agent: plan -> retrieve -> grade -> rewrite/answer
+src/rag.py                single-pass RAG baseline + answer prompt
+src/llm.py                Gemini calls with retries and JSON mode
+src/ui/app.py             Streamlit app with sources and agent steps
+eval/run_eval.py          accuracy, hit@k, refusal rate, latency
 ```

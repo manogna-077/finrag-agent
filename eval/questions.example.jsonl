@@ -1,0 +1,5 @@
+{"id": 1, "type": "lookup", "question": "What was Infosys's consolidated revenue in FY24?", "answer": "<number and unit, copied from the report>", "company": "Infosys", "year": "FY24", "pages": [12]}
+{"id": 2, "type": "compare", "question": "Compare TCS and Infosys employee attrition in FY24.", "answer": "<TCS x%, Infosys y%; which is higher>", "company": "", "year": "FY24", "pages": []}
+{"id": 3, "type": "qualitative", "question": "What key risks does HDFC Bank highlight in its FY24 annual report?", "answer": "<2-4 risks named in the report>", "company": "HDFC Bank", "year": "FY24", "pages": [45, 46]}
+{"id": 4, "type": "table", "question": "What share of TCS's FY24 revenue came from North America?", "answer": "<percentage from the geography table>", "company": "TCS", "year": "FY24", "pages": [30]}
+{"id": 5, "type": "unanswerable", "question": "What revenue does Infosys forecast for FY30?", "answer": "", "company": "Infosys", "year": "FY24", "pages": []}
