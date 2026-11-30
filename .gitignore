@@ -1,0 +1,6 @@
+.env
+.venv/
+__pycache__/
+data/raw/*.pdf
+data/processed/*.jsonl
+qdrant_storage/
