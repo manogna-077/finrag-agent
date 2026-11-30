@@ -32,8 +32,12 @@ def generate(prompt: str, as_json: bool = False, retries: int = 4):
             if attempt == retries - 1:
                 return {}
         except Exception as e:  # rate limits, network blips
+            code = getattr(e, "code", None) or getattr(e, "status_code", None)
+            if isinstance(code, int) and 400 <= code < 500 and code != 429:
+                # Bad key, unknown model, bad request: retrying won't help, show Google's message.
+                raise SystemExit(f"Gemini API error {code}: {getattr(e, 'message', e)}")
             if attempt == retries - 1:
                 raise
             wait = 5 * (attempt + 1)
-            print(f"  LLM call failed ({type(e).__name__}); retrying in {wait}s")
+            print(f"  LLM call failed ({type(e).__name__} {code or ''}); retrying in {wait}s")
             time.sleep(wait)
