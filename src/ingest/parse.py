@@ -90,22 +90,21 @@ def parse_docling(path):
         yield {"page": page, "type": "text", "text": "\n".join(parts)}
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--engine", choices=["auto", "pymupdf", "pypdfium2", "pypdf", "docling"], default="auto")
-    args = ap.parse_args()
+def run(engine: str = "auto") -> list[str]:
+    """Parse every PDF in data/raw. Returns one summary line per file (also printed)."""
     engines = {"pymupdf": parse_pymupdf, "pypdfium2": parse_pypdfium2, "pypdf": parse_pypdf, "docling": parse_docling}
-    if args.engine == "auto":
+    if engine == "auto":
         name, parser = pick_engine()
     else:
-        name, parser = args.engine, engines[args.engine]
+        name, parser = engine, engines[engine]
     print(f"Using PDF reader: {name}")
 
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     pdfs = sorted(RAW_DIR.glob("*.pdf"))
     if not pdfs:
         print(f"No PDFs in {RAW_DIR}. Download a few annual reports first.")
-        return
+        return []
+    lines = []
     for pdf in tqdm(pdfs, desc="Parsing"):
         meta = meta_from_name(pdf.stem)
         out = PROCESSED_DIR / f"{pdf.stem}.jsonl"
@@ -114,7 +113,16 @@ def main():
             for rec in parser(pdf):
                 f.write(json.dumps({**meta, "source": pdf.name, **rec}, ensure_ascii=False) + "\n")
                 n += 1
-        print(f"  {pdf.name}: {n} records -> {out.name}")
+        line = f"{pdf.name}: {n} records -> {out.name}"
+        print("  " + line)
+        lines.append(line)
+    return lines
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--engine", choices=["auto", "pymupdf", "pypdfium2", "pypdf", "docling"], default="auto")
+    run(ap.parse_args().engine)
 
 
 if __name__ == "__main__":
