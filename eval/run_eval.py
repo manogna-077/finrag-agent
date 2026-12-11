@@ -67,6 +67,8 @@ def main():
     ap.add_argument("--file", default=str(EVAL_DIR / "questions.jsonl"))
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--sleep", type=float, default=0, help="seconds to wait between questions (rate limits)")
+    ap.add_argument("--resume", action="store_true",
+                    help="continue the newest unfinished run for this mode instead of starting over")
     args = ap.parse_args()
 
     path = Path(args.file)
@@ -74,11 +76,27 @@ def main():
         raise SystemExit(f"{path} not found. Copy eval/questions.example.jsonl to eval/questions.jsonl and fill it in.")
     questions = load_questions(path)[: args.limit or None]
     RESULTS_DIR.mkdir(exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out_path = RESULTS_DIR / f"{args.mode}_{stamp}.jsonl"
 
-    rows = []
+    # Each finished question is saved straight away, so an interrupted run loses nothing.
+    rows, out_path = [], None
+    if args.resume:
+        partial = sorted(RESULTS_DIR.glob(f"{args.mode}_*.partial.jsonl"))
+        if partial:
+            out_path = partial[-1]
+            with out_path.open(encoding="utf-8") as f:
+                rows = [json.loads(line) for line in f if line.strip()]
+            print(f"Resuming {out_path.name}: {len(rows)} of {len(questions)} questions already done")
+        else:
+            print("No unfinished run to resume; starting a new one.")
+    if out_path is None:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        out_path = RESULTS_DIR / f"{args.mode}_{stamp}.partial.jsonl"
+    stamp = out_path.name[len(args.mode) + 1:].split(".")[0]
+    done_ids = {r["id"] for r in rows}
+
     for i, q in enumerate(questions, 1):
+        if q.get("id", i) in done_ids:
+            continue
         t0 = time.time()
         try:
             out = run(q["question"], args.mode)
@@ -113,14 +131,16 @@ def main():
             "steps": out["steps"],
         }
         rows.append(row)
+        with out_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
         mark = "OK " if correct else "BAD"
         print(f"[{i}/{len(questions)}] {mark} {latency:5.1f}s  {q['question'][:70]}")
         if args.sleep:
             time.sleep(args.sleep)
 
-    with out_path.open("w", encoding="utf-8") as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    final_path = RESULTS_DIR / f"{args.mode}_{stamp}.jsonl"
+    out_path.replace(final_path)  # finished: drop the .partial marker
+    out_path = final_path
 
     answerable = [r for r in rows if r["type"] != "unanswerable"]
     unans = [r for r in rows if r["type"] == "unanswerable"]
