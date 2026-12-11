@@ -20,15 +20,27 @@ Answering (every question) — LangGraph agent
 
 ## Results
 
-Evaluated on N questions written from the reports (lookup, comparison, qualitative, table, unanswerable).
+Evaluated on 30 questions written and checked by hand against the reports (10 lookup, 7 comparison, 6 qualitative,
+3 table, 4 unanswerable), each with its source page. An LLM judge compares answers with the verified references.
 
-| Pipeline | Accuracy (answerable) | Hit@k | Correct refusals | p95 latency |
+| Pipeline | Accuracy (answerable) | Hit@k | Correct refusals | Mean latency |
 | --- | --- | --- | --- | --- |
-| Dense only (baseline) | _fill in_ | | | |
-| Hybrid + rerank | | | | |
-| Agent | | | | |
+| Dense vector search (baseline) | 50.0% | 42.3% | 100% | 1.7 s |
+| Hybrid + reranker | 76.9% | 80.8% | 100% | 25.8 s |
+| **Agent** | **88.5%** | **84.6%** | **100%** | 66.3 s |
 
-_Fill this table from `eval/results/summary.csv`._
+| Question type | Dense | Hybrid + reranker | Agent |
+| --- | --- | --- | --- |
+| Comparison (n=7) | 14.3% | 28.6% | **85.7%** |
+| Lookup (n=10) | 70.0% | 100% | 90.0% |
+| Qualitative (n=6) | 83.3% | 100% | 100% |
+| Table (n=3) | 0% | 66.7% | 66.7% |
+| Unanswerable (n=4) | 100% | 100% | 100% |
+
+Hybrid retrieval and reranking fixed retrieval (the right page is found for 81% of questions, up from 42%).
+The agent's per-company planning fixed comparisons (14% → 86%). The cost is latency: the agent makes 3–4 LLM calls
+per question and reranks on CPU, on a free API tier with retries. Data: Infosys, TCS (IFRS, USD) and HDFC Bank FY24
+annual reports, 1,066 pages.
 
 ## Setup (Windows, PowerShell)
 
