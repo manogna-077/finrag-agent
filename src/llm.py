@@ -14,11 +14,12 @@ def _get_client():
     if _client is None:
         if not GEMINI_API_KEY:
             raise SystemExit("Set GEMINI_API_KEY in your .env file first.")
-        _client = genai.Client(api_key=GEMINI_API_KEY)
+        # 90-second limit per call: a stuck connection raises a timeout (and is retried) instead of hanging forever.
+        _client = genai.Client(api_key=GEMINI_API_KEY, http_options={"timeout": 90_000})
     return _client
 
 
-def generate(prompt: str, as_json: bool = False, retries: int = 4):
+def generate(prompt: str, as_json: bool = False, retries: int = 5):
     """Return the model's text, or a parsed dict when as_json=True."""
     config = {"temperature": 0}
     if as_json:
