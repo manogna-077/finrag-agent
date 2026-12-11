@@ -21,6 +21,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from src.config import GEMINI_MODEL, PROCESSED_DIR, RAW_DIR  # noqa: E402
+from src.ui import theme  # noqa: E402
 
 EVAL_SUMMARY = ROOT / "eval" / "results" / "summary.csv"
 MODE_LABELS = {
@@ -36,7 +37,8 @@ EXAMPLES = [
     "What revenue does Infosys forecast for FY30?",
 ]
 
-st.set_page_config(page_title="FinRAG Agent", page_icon="📊", layout="wide")
+st.set_page_config(page_title="FinRAG Agent", page_icon="◆", layout="wide")
+theme.inject()
 
 
 # ---------- data helpers ----------
@@ -122,17 +124,14 @@ def show_answer(msg: dict, key: str):
 # ---------- sidebar ----------
 stats = index_stats()
 with st.sidebar:
-    st.title("📊 FinRAG Agent")
-    st.caption("Agentic RAG over Indian company annual reports")
+    theme.brand("Agentic RAG · annual reports")
     mode = st.radio("Pipeline", list(MODE_LABELS), format_func=MODE_LABELS.get)
     st.divider()
     if stats:
-        c1, c2 = st.columns(2)
-        c1.metric("Reports", len(list(RAW_DIR.glob("*.pdf"))))
-        c2.metric("Pages", f"{stats['pages']:,}")
-        st.metric("Chunks indexed", f"{stats['chunks']:,}")
-        st.markdown("**Companies:** " + ", ".join(stats["companies"]))
-        st.markdown("**Years:** " + ", ".join(stats["years"]))
+        theme.section_label("Companies")
+        st.markdown(", ".join(stats["companies"]))
+        theme.section_label("Fiscal years")
+        st.markdown(", ".join(stats["years"]))
     else:
         st.warning("No index yet. Add reports in the Documents tab and build the index.")
     st.divider()
@@ -141,21 +140,36 @@ with st.sidebar:
         st.session_state.messages = []
         st.rerun()
 
-tab_ask, tab_eval, tab_docs = st.tabs(["💬 Ask", "📈 Evaluation", "📁 Documents"])
+# ---------- hero ----------
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+n_reports = len(list(RAW_DIR.glob("*.pdf")))
+best_acc = None
+if EVAL_SUMMARY.exists():
+    try:
+        best_acc = float(pd.read_csv(EVAL_SUMMARY)["accuracy_answerable_%"].max())
+    except Exception:
+        best_acc = None
+last_stat = (f"{best_acc:.0f}%", "best eval accuracy") if best_acc is not None and best_acc == best_acc else \
+    (str(len(stats["companies"])) if stats else "0", "companies covered")
+theme.hero(
+    left=[(str(n_reports), "reports indexed"), (f"{stats['pages']:,}" if stats else "0", "pages searchable")],
+    right=[(f"{stats['chunks']:,}" if stats else "0", "chunks indexed"), last_stat],
+    compact=bool(st.session_state.messages),
+)
+
+tab_ask, tab_eval, tab_docs = st.tabs(["Ask", "Evaluation", "Documents"])
 
 # ---------- Ask ----------
 with tab_ask:
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
-
     if not st.session_state.messages:
-        st.markdown("#### Ask anything about the indexed annual reports")
-        st.caption("Every answer cites the report pages it used. If the reports don't contain the answer, the agent says so.")
-        cols = st.columns(len(EXAMPLES))
-        for col, ex in zip(cols, EXAMPLES):
-            if col.button(ex, width="stretch"):
-                st.session_state.pending = ex
-                st.rerun()
+        theme.section_label("Try a question")
+        with st.container(key="examples"):
+            cols = st.columns(len(EXAMPLES))
+            for col, ex in zip(cols, EXAMPLES):
+                if col.button(ex, width="stretch"):
+                    st.session_state.pending = ex
+                    st.rerun()
 
     for i, msg in enumerate(st.session_state.messages):
         with st.chat_message(msg["role"]):
@@ -210,7 +224,7 @@ with tab_eval:
 
         chart = latest.set_index("mode")[["accuracy_answerable_%", "hit_at_k_%", "correct_refusal_%"]]
         chart.columns = ["Accuracy (answerable)", "Hit@k", "Correct refusals"]
-        st.bar_chart(chart, stack=False, y_label="%", height=320)
+        st.bar_chart(chart, stack=False, y_label="%", height=320, color=theme.LIME_SHADES)
 
         nice = latest.rename(columns={
             "mode": "Pipeline", "n": "Questions", "accuracy_answerable_%": "Accuracy %", "hit_at_k_%": "Hit@k %",
@@ -255,7 +269,7 @@ with tab_docs:
     c1, c2 = st.columns(2)
     company = c1.text_input("Company", placeholder="e.g. Wipro or ICICI Bank")
     year = c2.text_input("Fiscal year", placeholder="e.g. FY24")
-    if st.button("Save report", disabled=not (up and company and year)):
+    if st.button("Save report", type="primary", disabled=not (up and company and year)):
         safe_company = re.sub(r"[^A-Za-z0-9-]+", "-", company.strip()).strip("-")
         safe_year = re.sub(r"[^A-Za-z0-9]+", "", year.strip().upper())
         target = RAW_DIR / f"{safe_company}_{safe_year}.pdf"

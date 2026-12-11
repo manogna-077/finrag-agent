@@ -1,0 +1,13 @@
+# Dark theme matching src/ui/theme.py (midnight black, white, lime green).
+[theme]
+base = "dark"
+primaryColor = "#C6F432"
+backgroundColor = "#0B0B0C"
+secondaryBackgroundColor = "#141416"
+textColor = "#FFFFFF"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
